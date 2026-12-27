@@ -295,6 +295,13 @@
   .modal .box .ft .ok{background:var(--accent);color:#fff;font-weight:600}
   .modal .box .ft .no{background:var(--bg);border:1px solid var(--line);color:var(--ink-2)}
   .modal .box.wide{width:min(600px,100%)}
+  /* 配置档（多把 Key） */
+  .prow{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;
+    padding:9px 11px;margin-bottom:8px;background:#fcfcfd}
+  .prow .pmain{flex:1;min-width:0;line-height:1.55}
+  .prow .pmain b{font-size:13px;color:var(--ink);margin-right:6px}
+  .prow .pmain small{display:block;font-size:11.5px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #profileForm .f{margin-top:10px}
 
   /* 价格表 */
   .pricelist{max-height:44vh;overflow:auto;margin:10px 0 6px;border-top:1px solid var(--line-2)}
@@ -335,6 +342,7 @@
     <div class="menu" id="modelMenu" role="listbox"></div>
   </div>
   <span class="chip" id="gateway">网关 …</span>
+  <span class="chip" id="keyChip" title="当前模型用的哪把 Key（配置档）">Key …</span>
   <span class="chip" id="parChip" title="当前并发上限（在左下「并发」开关里切换 3 / 5）">并发 <b>3</b></span>
   <div class="grow"></div>
   <button class="ghost" id="btnFolder">打开输出目录</button>
@@ -413,7 +421,7 @@
               <option value="transparent">transparent 透明</option>
             </select>
           </div>
-          <div>
+          <div id="rfWrap">
             <label class="f">返回格式</label>
             <select id="response_format">
               <option value="url" selected>url（推荐，快）</option>
@@ -495,29 +503,37 @@
 </div>
 
 <div class="modal" id="modal">
-  <div class="box">
+  <div class="box wide">
     <h3>接口设置 <span class="badge" id="cfgWho">GPT Image</span></h3>
     <div class="bd">
-      <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">
-        <button class="ghost" id="presetOfficial" style="padding:5px 12px;font-size:12px">填官方地址</button>
-        <button class="ghost" id="presetCustom" style="padding:5px 12px;font-size:12px">填第三方中转</button>
-        <button class="ghost" id="clearKey" style="padding:5px 12px;font-size:12px;margin-left:auto">清除已存 Key</button>
+      <div id="profileList"></div>
+      <div id="profileForm" hidden>
+        <label class="f" style="margin-top:0">名称 <span class="sub">（只是一个别名，用来区分不同 Key / 分组）</span></label>
+        <input type="text" id="pfLabel" placeholder="例如：2.6 真实版" />
+        <label class="f">接口地址 base_url</label>
+        <input type="text" id="pfBase" placeholder="https://api.apinebula.org/v1" />
+        <label class="f">API Key</label>
+        <input type="password" id="pfKey" placeholder="粘贴你的 API Key" />
+        <label class="f">可用模型 <span class="sub">（逗号分隔；留空 = 不限制，选模型时按它找 Key）</span></label>
+        <input type="text" id="pfModels" placeholder="gpt-image-2.6-flare, gpt-image-2.6-sunburst" autocomplete="off" />
+        <div style="display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap">
+          <button class="ghost" id="pfPull" style="padding:4px 10px;font-size:12px">拉取该 Key 的模型列表</button>
+          <button class="ghost" id="pfClearKey" style="padding:4px 10px;font-size:12px">清除已存 Key</button>
+          <button class="ghost" id="pfDelete" style="padding:4px 10px;font-size:12px;margin-left:auto">删除此配置档</button>
+        </div>
+        <div id="pfHint" style="font-size:11.5px;color:var(--ink-3);margin-top:5px">填好地址和 Key 后点一下，从列表里选</div>
+        <div style="display:flex;gap:8px;margin-top:12px">
+          <button class="ghost" id="pfSave" style="background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600">保存</button>
+          <button class="ghost" id="pfCancel">返回列表</button>
+        </div>
       </div>
-      <label class="f">接口地址 base_url</label>
-      <input type="text" id="cfgBase" placeholder="https://api.openai.com/v1" />
-      <label class="f">模型名 model</label>
-      <input type="text" id="cfgModel" list="modelList" placeholder="gpt-image-2.5-flare" autocomplete="off" />
-      <datalist id="modelList"></datalist>
-      <div style="display:flex;align-items:center;gap:8px;margin-top:6px">
-        <button class="ghost" id="pullModels" style="padding:4px 10px;font-size:12px">拉取模型列表</button>
-        <button class="ghost" id="openPrices" style="padding:4px 10px;font-size:12px">模型价格…</button>
-      </div>
-      <div id="modelHint" style="font-size:11.5px;color:var(--ink-3);margin-top:5px">填好地址和 Key 后点一下，从列表里选</div>
-      <label class="f">API Key</label>
-      <input type="password" id="cfgKey" placeholder="留空表示不修改当前 Key" />
-      <div class="hint" id="cfgHint">Key 只写进本机 <code>config.json</code>，仅服务端读取，不出现在页面或源码里。<br />两个接口各自的地址和 Key 分开保存，切到哪个就在哪个下面填。</div>
+      <div class="hint" id="cfgHint">Key 只写进本机 <code>config.json</code>，仅服务端读取，不出现在页面或源码里。<br />每把 Key 是一个「配置档」，各自声明可用模型；选模型时按模型名自动用对应配置档的 Key，顶栏会显示当前用的是哪一把。</div>
     </div>
-    <div class="ft"><button class="no" id="cfgCancel">取消</button><button class="ok" id="cfgSave">保存</button></div>
+    <div class="ft">
+      <button class="no" id="cfgAdd" style="margin-right:auto">＋ 新增配置档</button>
+      <button class="no" id="openPrices">模型价格…</button>
+      <button class="no" id="cfgClose">关闭</button>
+    </div>
   </div>
 </div>
 
@@ -542,13 +558,21 @@ const esc = (x) => String(x == null ? "" : x).replace(/[&<>"]/g, c => ({"&":"&am
 
 const PROVIDER_LABEL = { gpt: "GPT Image", nano: "Nano Banana" };
 const OFFICIAL = {
-  gpt: { base: "https://api.openai.com/v1", model: "gpt-image-2.5-flare" },
-  nano: { base: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.5-flash-image" },
+  gpt: { base: "https://api.apinebula.org/v1", model: "gpt-image-2.6" },
+  nano: { base: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-3.1-flash-image" },
 };
 const MAX_REFS = { gpt: 16, nano: 14 };
+const SIZES_26 = [["auto", "auto（按提示词自选比例）"], ["1024x1024", "1:1 方形"], ["1920x1080", "16:9 横屏"], ["1536x1024", "3:2 横向"], ["1024x1536", "2:3 纵向"]];
+const SIZES_ALL = [["auto", "auto（模型自选）"], ["1024x1024", "1:1 方形"], ["1920x1080", "16:9 横屏"], ["1080x1920", "9:16 竖屏"], ["1536x1024", "3:2 横向"], ["1024x1536", "2:3 纵向"], ["1024x768", "4:3 横向"], ["1080x1440", "3:4 纵向"], ["2560x1080", "21:9 超宽"], ["3840x2160", "3840×2160（4K）"], ["custom", "自定义宽高…"]];
+const is26 = (id) => /^gpt-image-2\.6/.test(id || "");
+const is25 = (id) => /^gpt-image-2\.5/.test(id || "") || /^gpt-image-2$/.test(id || "");
+const looksImage = (id) => /image|banana|imagen|dall-e|flux|seedream|grok-2-image/i.test(id || "");
 
 /* 模型备注：解释每个选项是什么，和 docs/models.md 对应 */
 const MODEL_TAGS = {
+  "gpt-image-2.6": "聚合入口",
+  "gpt-image-2.6-flare": "快档",
+  "gpt-image-2.6-sunburst": "质档",
   "gpt-image-2": "单模型",
   "gpt-image-2.5": "聚合档",
   "gpt-image-2.5-flare": "快档",
@@ -569,13 +593,14 @@ const state = {
   active: null,
   submitting: false,
   limit: 3,
-  models: { gpt: [], nano: [] },
+  profiles: [],                       // [{id,label,api,base_url,has_key,key_masked,models}]
+  activeProfile: { gpt: "", nano: "" },
   model: { gpt: "", nano: "" },
-  hasKey: { gpt: false, nano: false },
   prices: {},
   pricesCustom: {},
   pricesBuiltin: {},
   history: [],
+  tried: new Set(),                   // 已自动拉过模型列表的配置档
 };
 
 const get = (u) => fetch(u).then(r => r.json());
@@ -603,64 +628,93 @@ function yuan(v){
 }
 const priceOf = (id) => state.prices[id];
 
-/* ---------- 模型列表 ---------- */
+/* ---------- 配置档 / 模型列表 ---------- */
+function profilesOf(p){ return state.profiles.filter(x => x.api === p); }
+function activeProf(p){
+  const list = profilesOf(p);
+  return list.find(x => x.id === state.activeProfile[p]) || list[0] || null;
+}
+function modelOptions(p){
+  // 所有配置档模型的并集；同一个模型只列一次，归属于第一个声明它的配置档
+  const out = [], seen = new Set();
+  profilesOf(p).forEach(pr => (pr.models || []).forEach(id => {
+    if(!id || seen.has(id)) return;
+    seen.add(id);
+    out.push({ id, profile: pr.id });
+  }));
+  return out;
+}
+function ownerOf(p, id, profileId){
+  const list = profilesOf(p);
+  if(profileId){ const pr = list.find(x => x.id === profileId); if(pr) return pr; }
+  return list.find(x => (x.models || []).includes(id)) || activeProf(p);
+}
 function pickDefaultModel(p){
-  const ids = state.models[p].map(m => m.id);
+  const ids = modelOptions(p).map(m => m.id);
   if(!ids.length) return state.model[p];
   if(ids.includes(state.model[p])) return state.model[p];
   if(p === "gpt"){
-    return ids.find(m => /image-2\.5/.test(m)) || ids.find(m => /image/.test(m)) || ids[0];
+    return ids.find(m => /image-2\.6/.test(m)) || ids.find(m => /image-2\.5/.test(m)) || ids.find(m => /image/.test(m)) || ids[0];
   }
   return ids.find(m => /flash-image$/.test(m)) || ids.find(m => /banana/.test(m))
       || ids.find(m => /image/.test(m)) || ids[0];
 }
 
 async function ensureModels(p, force){
-  if(!force && state.models[p].length) return;
-  if(!state.hasKey[p]) return;
-  try{
-    const r = await post("/api/models", { provider: p });
-    if(r.ok){
-      state.models[p] = r.models || [];
-      if(r.prices){ state.prices = r.prices; state.pricesCustom = r.prices_custom || {}; }
-      const dropped = r.dropped_prices || [];
-      if(dropped.length){
-        toast("已自动清理 " + dropped.length + " 个下架模型的价格", "warn");
+  // 只对「有 Key 且还没声明模型」的配置档自动拉一次；手填了模型的不动
+  const todo = profilesOf(p).filter(pr => pr.has_key
+    && (force || (!(pr.models || []).length && !state.tried.has(pr.id))));
+  let changed = false;
+  for(const pr of todo){
+    state.tried.add(pr.id);
+    try{
+      const r = await post("/api/models", { profile: pr.id });
+      if(r.ok){
+        pr.models = (r.models || []).map(m => m.id);
+        changed = true;
+        const dropped = r.dropped_prices || [];
+        if(dropped.length) toast("已自动清理 " + dropped.length + " 个下架模型的价格", "warn");
       }
-      const next = pickDefaultModel(p);
-      if(next && next !== state.model[p]){
-        state.model[p] = next;
-        await post("/api/config", { provider: p, model: next });
-      }
-    }else{
-      state.models[p] = [];
-    }
-  }catch(e){ state.models[p] = []; }
+    }catch(e){ /* 拉不到就保持空列表 */ }
+  }
+  if(changed){
+    const next = pickDefaultModel(p);
+    if(next && next !== state.model[p]) await selectModel(p, next, null, true);
+  }
+  return changed;
 }
 
 function renderPicker(){
   const p = state.provider;
-  const list = state.models[p] || [];
+  const list = modelOptions(p);
   const cur = state.model[p];
+  const ap = activeProf(p);
   $("#modelName").textContent = cur || "选择模型";
-  const pr = priceOf(cur);
-  $("#modelPrice").style.display = pr != null ? "" : "none";
-  $("#modelPrice").textContent = pr != null ? yuan(pr) + "/次" : "";
+  const pr0 = priceOf(cur);
+  $("#modelPrice").style.display = pr0 != null ? "" : "none";
+  $("#modelPrice").textContent = pr0 != null ? yuan(pr0) + "/次" : "";
+  $("#modelBtn").title = ap ? ("切换模型 · 当前 Key：" + ap.label) : "切换模型";
 
-  const img = list.filter(m => m.image);
-  const other = list.filter(m => !m.image);
-  const row = (m) => `<button class="mi${m.id === cur ? " on" : ""}" data-id="${esc(m.id)}" role="option">
+  const row = (m) => {
+    const pr = profilesOf(p).find(x => x.id === m.profile);
+    const pz = priceOf(m.id);
+    return `<button class="mi${m.id === cur ? " on" : ""}" data-id="${esc(m.id)}" data-profile="${esc(m.profile)}" role="option">
       <span class="tick">${m.id === cur ? "✓" : ""}</span>
       <span class="name" title="${esc(m.id)}">${esc(m.id)}</span>
       ${MODEL_TAGS[m.id] ? `<span class="tag">${MODEL_TAGS[m.id]}</span>` : ""}
-      <span class="p${priceOf(m.id) == null ? " none" : ""}">${priceOf(m.id) != null ? yuan(priceOf(m.id)) + "/次" : ""}</span>
+      ${pr ? `<span class="tag" title="用的是哪把 Key">${esc(pr.label)}</span>` : ""}
+      <span class="p${pz == null ? " none" : ""}">${pz != null ? yuan(pz) + "/次" : ""}</span>
     </button>`;
+  };
 
+  const img = list.filter(m => looksImage(m.id));
+  const other = list.filter(m => !looksImage(m.id));
   let html = "";
   if(!list.length){
-    html += `<div class="msec">${state.hasKey[p] ? "还没拉到模型" : "还没有填 Key"}</div>
+    const anyKey = profilesOf(p).some(x => x.has_key);
+    html += `<div class="msec">${anyKey ? "还没拉到模型" : "还没有填 Key"}</div>
       <div style="padding:2px 9px 8px;font-size:12px;color:var(--ink-3);line-height:1.7">
-        ${state.hasKey[p] ? "点下面的「重新拉取」试试，或直接在设置里手填模型名。" : "点右上角「设置」填好地址和 Key，模型列表会自动出现。"}
+        ${anyKey ? "点下面的「重新拉取」试试，或在设置里给配置档手填可用模型。" : "点右上角「设置」给配置档填好地址和 Key，模型列表会自动出现。"}
       </div>`;
   }else{
     if(img.length) html += img.map(row).join("");
@@ -675,16 +729,16 @@ function renderPicker(){
   $("#modelMenu").innerHTML = html;
 
   $$("#modelMenu .mi").forEach(b => b.onclick = () => {
-    setModel(b.dataset.id);
+    selectModel(state.provider, b.dataset.id, b.dataset.profile);
     toggleMenu(false);
   });
   $("#miRefresh").onclick = async (e) => {
     e.stopPropagation();
     $(e.target).textContent = "拉取中…";
     await ensureModels(state.provider, true);
-    renderPicker(); renderHeader();
-    toggleMenu(true);
-    toast(state.models[state.provider].length ? "模型列表已更新" : "没拉到模型，检查地址和 Key", "warn");
+    try{ applyConfig(await get("/api/config")); }catch(err){}
+    renderPicker(); renderHeader(); renderModelParams(); renderCountHint(); toggleMenu(true);
+    toast(modelOptions(state.provider).length ? "模型列表已更新" : "没拉到模型，检查地址和 Key", "warn");
   };
   $("#miSettings").onclick = () => { toggleMenu(false); openSettings(); };
   $("#miPrices").onclick = () => { toggleMenu(false); openPrices(); };
@@ -697,53 +751,55 @@ function toggleMenu(on){
   $("#modelBtn").setAttribute("aria-expanded", String(want));
 }
 
-async function setModel(id){
-  state.model[state.provider] = id;
-  renderPicker(); renderHeader(); renderQuality(); renderCountHint();
-  await post("/api/config", { provider: state.provider, model: id });
-  const pr = priceOf(id);
-  toast("模型：" + id + (pr != null ? " · " + yuan(pr) + "/次" : ""), "ok");
+async function selectModel(p, id, profileId, quiet){
+  const owner = ownerOf(p, id, profileId);
+  state.model[p] = id;
+  if(owner) state.activeProfile[p] = owner.id;
+  renderPicker(); renderHeader(); renderModelParams(); renderCountHint();
+  await post("/api/config", { provider: p, model: id, profile: owner ? owner.id : "" });
+  if(!quiet){
+    const pr = priceOf(id);
+    toast("模型：" + id + (pr != null ? " · " + yuan(pr) + "/次" : "") + (owner ? " · " + owner.label : ""), "ok");
+  }
 }
 
 /* ---------- 头部信息 ---------- */
 function renderHeader(){
   const p = state.provider;
-  $("#gateway").innerHTML = "网关 <b>" + esc((state.base[p] || "").replace(/^https?:\/\//, "")) + "</b>";
-  const btn = $("#modelBtn");
-  btn.title = (state.models[p] || []).length
-    ? "切换模型（当前接口共 " + state.models[p].length + " 个）"
-    : "切换模型";
+  const ap = activeProf(p);
+  $("#gateway").innerHTML = "网关 <b>" + esc(((ap && ap.base_url) || "").replace(/^https?:\/\//, "")) + "</b>";
+  $("#keyChip").innerHTML = ap
+    ? "Key <b>" + esc(ap.label) + "</b>" + (ap.has_key ? "" : " · 未填")
+    : "Key …";
+  $("#keyChip").title = ap
+    ? ("当前模型 " + (state.model[p] || "-") + " 用的是配置档「" + ap.label + "」的 Key；可用模型：" + ((ap.models || []).join(" / ") || "未限制"))
+    : "";
 }
 
 /* ---------- 配置 ---------- */
+function applyConfig(cfg){
+  state.provider = cfg.provider === "nano" ? "nano" : "gpt";
+  state.profiles = cfg.profiles || [];
+  state.model = Object.assign({ gpt: "", nano: "" }, cfg.model || {});
+  state.activeProfile = Object.assign({ gpt: "", nano: "" }, cfg.active_profile || {});
+  state.prices = cfg.prices || {};
+  state.pricesCustom = cfg.prices_custom || {};
+  state.pricesBuiltin = cfg.prices_builtin || {};
+  applyParallel(cfg.max_parallel || 3);
+}
+
 async function loadConfig(){
   let cfg;
   try{ cfg = await get("/api/config"); }
   catch(e){ showErr("读不到服务端配置，确认 python studio/server.py 还在跑"); return; }
-  state.provider = cfg.provider === "nano" ? "nano" : "gpt";
-  state.prices = cfg.prices || {};
-  state.pricesCustom = cfg.prices_custom || {};
-  state.pricesBuiltin = cfg.prices_builtin || {};
-  state.base = {};
-  ["gpt", "nano"].forEach(p => {
-    const c = cfg.providers[p];
-    state.model[p] = c.model;
-    state.hasKey[p] = c.has_key;
-    state.base[p] = c.base_url;
-  });
-  applyParallel(cfg.max_parallel || 3);
+  applyConfig(cfg);
   applyProviderUI();
-  renderPicker();
+  renderPicker(); renderHeader(); renderModelParams();
   await Promise.all([ensureModels("gpt"), ensureModels("nano")]);
-  // 两套模型是并发拉的，价格清理可能互相覆盖成旧值，最后再对齐一次
-  try{
-    const fresh = await get("/api/config");
-    state.prices = fresh.prices || state.prices;
-    state.pricesCustom = fresh.prices_custom || state.pricesCustom;
-    state.pricesBuiltin = fresh.prices_builtin || state.pricesBuiltin;
-  }catch(e){}
-  applyProviderUI(); renderPicker(); renderHeader(); renderQuality(); renderCountHint();
-  if(!state.hasKey.gpt && !state.hasKey.nano){
+  // 拉模型会顺带清理下架模型的价格，最后对齐一次
+  try{ applyConfig(await get("/api/config")); }catch(e){}
+  applyProviderUI(); renderPicker(); renderHeader(); renderModelParams(); renderCountHint();
+  if(!profilesOf("gpt").some(x => x.has_key) && !profilesOf("nano").some(x => x.has_key)){
     showErr("还没有配置 API Key —— 在右上角「设置」里填一下就能开始。");
     openSettings();
   }
@@ -806,9 +862,7 @@ function applyProviderUI(){
   $("#dzTip").textContent = nano
     ? "会作为参考图一起送进 Nano Banana（第一张是主体）"
     : "文生图模式下会自动切到「参考图编辑」";
-  $("#tailHint").innerHTML = nano
-    ? "Nano Banana 走的是 chat/completions：参考图是可选的多模态输入，一次调用出一张，没有质量/背景参数。单张通常 15–30s，价格按次计。"
-    : "尺寸只决定比例，实际像素由模型决定（多数实现会量化到固定档位，常见约 1.5MP）。单次通常 20–45s，编辑更久。可以一次排队 1–3 张（勾上 5 张并发后到 1–5 张），同时提交多批。";
+  renderTailHint();
   $("#promptLabel").textContent = nano ? "提示词（想怎么改、要保留什么，直接写）" : "提示词";
   if(nano){
     $("#modeText").textContent = "Nano Banana · Gemini 图像模型 · 参考图可选";
@@ -816,6 +870,7 @@ function applyProviderUI(){
     setModeText();
   }
   idleButton();
+  renderModelParams();
   renderCountHint();
 }
 
@@ -827,9 +882,11 @@ async function setProvider(p){
   applyProviderUI();
   await post("/api/config", { provider: p, activate: true });
   await ensureModels(p);
-  applyProviderUI(); renderPicker(); renderHeader(); renderQuality(); renderCountHint();
+  try{ applyConfig(await get("/api/config")); }catch(e){}
+  state.provider = p;
+  applyProviderUI(); renderPicker(); renderHeader(); renderModelParams(); renderCountHint();
   renderRail();
-  if(!state.hasKey[p]){
+  if(!profilesOf(p).some(x => x.has_key)){
     showErr(PROVIDER_LABEL[p] + " 还没有填 API Key —— 点右上角「设置」补上。");
     toast("先给 " + PROVIDER_LABEL[p] + " 填一个 Key", "warn");
     openSettings();
@@ -987,37 +1044,89 @@ $("#size").onchange = () => {
   $("#customSize").style.display = $("#size").value === "custom" ? "block" : "none";
 };
 
+function renderModelParams(){
+  renderSizeOptions();
+  renderQuality();
+  renderBackgroundOptions();
+  renderTailHint();
+  if($("#rfWrap")) $("#rfWrap").style.display = (state.provider === "gpt" && is26(state.model.gpt)) ? "none" : "";
+}
+
+function renderSizeOptions(){
+  if(state.provider !== "gpt") return;
+  const sel = $("#size");
+  const want = sel.value;
+  const opts = is26(state.model.gpt) ? SIZES_26 : SIZES_ALL;
+  sel.innerHTML = opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
+  sel.value = opts.some(([v]) => v === want) ? want : "auto";
+  $("#customSize").style.display = sel.value === "custom" ? "block" : "none";
+}
+
 function renderQuality(){
   const sel = $("#quality");
   const want = sel.value;
   const model = state.model[state.provider] || "";
-  // 2.5 的 xhigh/max 只有「真 2.5」才认：模型名带 -flare/-sunburst，
-  // 或者网关里确实列出了这两个 ID（聚合版网关一般把质量夹到 high，传了会 400）
-  const ids = (state.models[state.provider] || []).map(m => m.id);
-  const real25 = ids.some(id => /gpt-image-2\.5-(flare|sunburst)/.test(id));
-  const is25 = /gpt-image-2\.5/.test(model) && (real25 || /gpt-image-2\.5-(flare|sunburst)/.test(model));
-  const opts = [
-    ["low", "low 快/便宜"], ["medium", "medium 均衡"], ["high", "high 精修"],
-  ];
-  if(is25){
-    opts.push(["xhigh", "xhigh（2.5 专属，更细）"]);
-    opts.push(["max", "max（2.5 专属，最贵）"]);
+  let opts;
+  if(is26(model)){
+    opts = [["low", "low 草图（便宜）"], ["high", "high 精修（默认）"]];
+  }else if(is25(model)){
+    // 2.5 的 xhigh/max 只有「真 2.5」才认：模型名带 -flare/-sunburst，
+    // 或者网关里确实列出了这两个 ID（聚合版网关一般把质量夹到 high，传了会 400）
+    const ids = modelOptions("gpt").map(m => m.id);
+    const real25 = ids.some(id => /gpt-image-2\.5-(flare|sunburst)/.test(id));
+    const true25 = /gpt-image-2\.5-(flare|sunburst)/.test(model) || real25;
+    opts = [["low", "low 快/便宜"], ["medium", "medium 均衡"], ["high", "high 精修"]];
+    if(true25){
+      opts.push(["xhigh", "xhigh（2.5 专属，更细）"]);
+      opts.push(["max", "max（2.5 专属，最贵）"]);
+    }
+    opts.push(["auto", "auto"]);
+  }else{
+    opts = [["low", "low 快/便宜"], ["medium", "medium 均衡"], ["high", "high 精修"], ["auto", "auto"]];
   }
-  opts.push(["auto", "auto"]);
   sel.innerHTML = opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
   sel.value = [...sel.options].some(o => o.value === want) ? want : "high";
   renderQualityHint();
+}
+
+function renderBackgroundOptions(){
+  const sel = $("#background");
+  const want = sel.value;
+  const opts = is26(state.model[state.provider])
+    ? [["", "默认（不透明）"], ["transparent", "transparent 透明 PNG"]]
+    : [["", "默认（不传）"], ["opaque", "opaque 不透明"], ["transparent", "transparent 透明 PNG"]];
+  sel.innerHTML = opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
+  sel.value = opts.some(([v]) => v === want) ? want : "";
+}
+
+function renderTailHint(){
+  const p = state.provider;
+  const model = state.model[p] || "";
+  if(p === "nano"){
+    $("#tailHint").innerHTML = "Nano Banana 走的是 chat/completions：参考图是可选的多模态输入，一次调用出一张，没有质量/背景参数。单张通常 15–30s，价格按次计。";
+  }else if(is26(model)){
+    $("#tailHint").innerHTML = "2.6 实测：输出恒约 1.573MP，<code>size</code> 只决定比例；一次请求 1 张、固定 PNG，排多张 = 多次单独请求、逐张计费。单张通常 20–45s，编辑更久。";
+  }else{
+    $("#tailHint").innerHTML = "尺寸只决定比例，实际像素由模型决定（多数实现会量化到固定档位，常见约 1.5MP）。单次通常 20–45s，编辑更久。可以一次排队 1–3 张（勾上 5 张并发后到 1–5 张），同时提交多批。";
+  }
 }
 
 /* 质量 ≠ 模型：把两者的关系直接写在面板上，别让人猜 */
 function renderQualityHint(){
   const box = $("#qualityHint");
   if(!box) return;
-  const model = state.model[state.provider] || "";
-  const ids = (state.models[state.provider] || []).map(m => m.id);
+  if(state.provider === "nano"){ box.textContent = ""; return; }
+  const model = state.model.gpt || "";
+  const ids = modelOptions("gpt").map(m => m.id);
   const real25 = ids.some(id => /gpt-image-2\.5-(flare|sunburst)/.test(id));
   let text = "";
-  if(/gpt-image-2\.5-flare/.test(model)){
+  if(/gpt-image-2\.6-sunburst/.test(model)){
+    text = "2.6 质档（真实版 Key），更慢更细";
+  }else if(/gpt-image-2\.6-flare/.test(model)){
+    text = "2.6 快档（真实版 Key），偏速度";
+  }else if(/gpt-image-2\.6/.test(model)){
+    text = "2.6 聚合入口；质量只开放 low / high";
+  }else if(/gpt-image-2\.5-flare/.test(model)){
     text = "快档模型；xhigh/max 仅 2.5 认";
   }else if(/gpt-image-2\.5-sunburst/.test(model)){
     text = "质档模型，更慢更细";
@@ -1093,6 +1202,7 @@ async function run(){
   let prompt = raw;
   const payload = {
     provider,
+    profile: state.activeProfile[provider] || null,
     mode: provider === "nano" ? (state.refs.length ? "edit" : "generate") : state.mode,
     prompt,
     count: Math.min(parseInt($("#count").value, 10) || 1, state.limit),
@@ -1114,7 +1224,7 @@ async function run(){
     payload.size = size;
     payload.quality = $("#quality").value;
     payload.background = $("#background").value || null;
-    payload.response_format = $("#response_format").value;
+    payload.response_format = is26(state.model.gpt) ? "url" : $("#response_format").value;
     if(state.mode === "edit"){
       payload.images = state.refs;
       payload.input_fidelity = $("#fidelity").value;
@@ -1210,7 +1320,7 @@ function renderQueue(jobs){
         <span>${j.total} 张 · ${esc(j.size || "")}${j.quality ? " · " + esc(j.quality) : ""}</span>
         <span class="qstat" style="${color}">${JOB_STATUS[j.status] || j.status} ${j.done}/${j.total}</span></div>
       <div class="qbar"><i style="width:${pct}%"></i></div>
-      <div class="qprompt" title="${esc(j.model)}">${esc(j.model)} · ${esc(j.prompt)}</div>
+      <div class="qprompt" title="${esc(j.model)}">${esc(j.model)}${j.profile_label ? " · " + esc(j.profile_label) : ""} · ${esc(j.prompt)}</div>
       ${thumbs ? `<div class="qthumbs">${thumbs}</div>` : ""}
       ${err}
     </div>`;
@@ -1253,6 +1363,7 @@ function renderMeta(item){
   const chips = [];
   if(m.model) chips.push(`<span class="k">模型 <b>${esc(m.model)}</b></span>`);
   if(m.provider) chips.push(`<span class="k">${m.provider === "nano" ? "Nano Banana" : "GPT Image"}</span>`);
+  if(m.profile) chips.push(`<span class="k">Key <b>${esc(m.profile)}</b></span>`);
   if(m.elapsed) chips.push(`<span class="k">耗时 <b>${esc(m.elapsed)}s</b></span>`);
   const form = [m.size, m.quality].filter(Boolean).join(" · ");
   if(form) chips.push(`<span class="k">${esc(form)}</span>`);
@@ -1374,32 +1485,135 @@ document.addEventListener("keydown", (e) => {
   displayImage(list[ni]);
 });
 
-/* ---------- 设置 ---------- */
+/* ---------- 设置（多配置档 / 多把 Key） ---------- */
+let editingProfile = null;   // null = 列表；"" = 新增；其它 = 正在编辑的配置档 id
+
 function openSettings(){
-  const p = state.provider;
-  $("#cfgWho").textContent = PROVIDER_LABEL[p];
-  $("#cfgBase").value = state.base[p] || "";
-  $("#cfgModel").value = state.model[p] || "";
-  $("#cfgKey").value = "";
-  $("#cfgKey").placeholder = state.hasKey[p]
-    ? "当前已保存（留空则不修改）"
-    : "粘贴你的 API Key";
-  $("#modelHint").textContent = "填好地址和 Key 后点一下，从列表里选";
-  $("#cfgHint").innerHTML = p === "nano"
-    ? "Nano Banana 走 <code>/chat/completions</code>，官方地址是 <code>https://generativelanguage.googleapis.com/v1beta/openai</code>；第三方中转一般和 GPT 用同一个域名。<br />Key 只写进本机 <code>config.json</code>，不出现在页面或源码里。"
-    : "Key 只写进本机 <code>config.json</code>，仅服务端读取，不出现在页面或源码里。<br />第三方中转：把对方给的 base_url 和模型名填上即可，协议与官方一致。";
+  editingProfile = null;
+  $("#cfgWho").textContent = PROVIDER_LABEL[state.provider];
+  $("#cfgHint").innerHTML = state.provider === "nano"
+    ? "Nano Banana 走 <code>/chat/completions</code>，官方地址是 <code>https://generativelanguage.googleapis.com/v1beta/openai</code>；第三方中转一般和 GPT 用同一个域名。<br />Key 只写进本机 <code>config.json</code>，仅服务端读取，不出现在页面或源码里。"
+    : "Key 只写进本机 <code>config.json</code>，仅服务端读取，不出现在页面或源码里。<br />每把 Key 是一个「配置档」，各自声明可用模型；选模型时按模型名自动用对应配置档的 Key，顶栏会显示当前用的是哪一把。";
+  renderSettings();
   $("#modal").classList.add("on");
 }
+
+function renderSettings(){
+  const p = state.provider;
+  const list = profilesOf(p);
+  const showForm = editingProfile !== null;
+  $("#profileList").hidden = showForm;
+  $("#profileForm").hidden = !showForm;
+  $("#cfgAdd").style.display = showForm ? "none" : "";
+  if(!showForm){
+    $("#profileList").innerHTML = list.map(pr => {
+      const cur = pr.id === state.activeProfile[p];
+      const models = pr.models || [];
+      const msum = models.length
+        ? models.slice(0, 4).join(" / ") + (models.length > 4 ? " …" : "")
+        : "未限制 / 未拉取";
+      return `<div class="prow" data-id="${esc(pr.id)}">
+        <div class="pmain">
+          <b>${esc(pr.label)}</b>${cur ? '<span class="badge gpt">当前</span>' : ""}
+          <small>${esc((pr.base_url || "").replace(/^https?:\/\//, ""))} · ${pr.has_key ? "Key " + esc(pr.key_masked) : "未填 Key"}</small>
+          <small title="${esc(models.join(", "))}">${esc(msum)}</small>
+        </div>
+        <button class="ghost" data-act="edit">编辑</button>
+      </div>`;
+    }).join("") || '<div class="plempty">还没有配置档，点左下角「新增配置档」。</div>';
+    $$("#profileList .prow").forEach(row => {
+      row.querySelector('[data-act="edit"]').onclick = () => startEditProfile(row.dataset.id);
+    });
+    return;
+  }
+  const pr = editingProfile ? list.find(x => x.id === editingProfile) : null;
+  $("#pfLabel").value = pr ? pr.label : "";
+  $("#pfBase").value = pr ? pr.base_url : (p === "nano" ? OFFICIAL.nano.base : OFFICIAL.gpt.base);
+  $("#pfKey").value = "";
+  $("#pfKey").placeholder = pr && pr.has_key ? "当前已保存（留空则不修改）" : "粘贴你的 API Key";
+  $("#pfModels").value = pr ? (pr.models || []).join(", ") : "";
+  $("#pfHint").textContent = "填好地址和 Key 后点一下，从列表里选；也可以自己手填模型名";
+  $("#pfDelete").style.display = pr ? "" : "none";
+  $("#pfClearKey").style.display = (pr && pr.has_key) ? "" : "none";
+}
+
+function startEditProfile(id){ editingProfile = id || ""; renderSettings(); }
+
 $("#btnSettings").onclick = openSettings;
-$("#cfgCancel").onclick = () => $("#modal").classList.remove("on");
+$("#cfgClose").onclick = () => $("#modal").classList.remove("on");
+$("#cfgAdd").onclick = () => startEditProfile("");
+$("#pfCancel").onclick = () => { editingProfile = null; renderSettings(); };
+
+$("#pfSave").onclick = async () => {
+  const p = state.provider;
+  const label = $("#pfLabel").value.trim();
+  const base = $("#pfBase").value.trim();
+  const key = $("#pfKey").value.trim();
+  const models = $("#pfModels").value.split(/[\s,，;；]+/).map(s => s.trim()).filter(Boolean);
+  if(!base){ toast("接口地址不能为空", "warn"); return; }
+  const body = editingProfile
+    ? { profile: editingProfile, label, base_url: base, api_key: key, models }
+    : { profile_add: { api: p, label: label || "新配置档", base_url: base, api_key: key, models } };
+  const r = await post("/api/config", body);
+  if(!r || !r.profiles){ toast((r && r.error) || "保存失败", "warn"); return; }
+  applyConfig(r);
+  editingProfile = null;
+  await ensureModels(p, true);
+  try{ applyConfig(await get("/api/config")); }catch(e){}
+  renderSettings(); renderPicker(); renderHeader(); renderModelParams(); renderCountHint();
+  toast("已保存配置档「" + (label || "新配置档") + "」", "ok");
+};
+
+$("#pfPull").onclick = async () => {
+  const hint = $("#pfHint");
+  hint.textContent = "查询中…";
+  try{
+    const r = await post("/api/models", {
+      profile: editingProfile || "",
+      provider: state.provider,
+      base_url: $("#pfBase").value.trim(),
+      api_key: $("#pfKey").value.trim(),
+    });
+    if(!r.ok){
+      const msg = String(r.error || "未知错误");
+      hint.textContent = msg.indexOf("network") >= 0 ? "连不上这个地址，检查 base_url 是否写全 /v1" : "失败：" + msg;
+      return;
+    }
+    const ids = (r.models || []).map(m => m.id);
+    $("#pfModels").value = ids.join(", ");
+    hint.textContent = ids.length ? ("找到 " + ids.length + " 个：" + ids.slice(0, 3).join(" / ") + (ids.length > 3 ? " …" : "")) : "这个地址没返回任何模型";
+  }catch(e){ hint.textContent = "请求异常：" + e.message; }
+};
+
+$("#pfClearKey").onclick = async () => {
+  if(!editingProfile) return;
+  const r = await post("/api/config", { profile: editingProfile, clear_key: true });
+  if(r && r.profiles){
+    applyConfig(r);
+    renderSettings(); renderPicker(); renderHeader();
+    toast("已清除该配置档的 Key", "ok");
+  }
+};
+
+$("#pfDelete").onclick = async () => {
+  if(!editingProfile) return;
+  const r = await post("/api/config", { profile: editingProfile, delete: true });
+  if(r && r.ok === false){ toast(r.error || "删不掉", "warn"); return; }
+  if(r && r.profiles){
+    applyConfig(r);
+    editingProfile = null;
+    renderSettings(); renderPicker(); renderHeader(); renderModelParams(); renderCountHint();
+    toast("已删除配置档", "ok");
+  }
+};
 
 /* ---------- 模型价格 ---------- */
 function openPrices(){
   const p = state.provider;
   $("#priceWho").textContent = PROVIDER_LABEL[p];
-  const list = state.models[p] || [];
+  const list = modelOptions(p);
   if(!list.length){
-    $("#priceRows").innerHTML = `<div class="plempty">还没拉到模型列表。<br>先在上面「设置」里填好地址和 Key，点「拉取模型列表」，这里就会出现每个模型的价格输入框。</div>`;
+    $("#priceRows").innerHTML = `<div class="plempty">还没拉到模型列表。<br>先在「设置」里给配置档填好地址和 Key，拉取模型列表，这里就会出现每个模型的价格输入框。</div>`;
   }else{
     $("#priceRows").innerHTML = list.map(m => {
       const cur = state.pricesCustom[m.id];
@@ -1410,7 +1624,7 @@ function openPrices(){
       }else if(def != null){
         note = `<small>内置 ${yuan(def)}/次</small>`;
       }else{
-        note = m.image ? `<small>未设价格</small>` : `<small>非图像模型</small>`;
+        note = looksImage(m.id) ? `<small>未设价格</small>` : `<small>非图像模型</small>`;
       }
       return `<label class="pmodel">
         <span class="name"><b title="${esc(m.id)}">${esc(m.id)}</b>${note}</span>
@@ -1445,63 +1659,6 @@ $("#priceSave").onclick = async () => {
   }else{
     toast("保存失败，看下控制台", "warn");
   }
-};
-
-$("#presetOfficial").onclick = () => {
-  $("#cfgBase").value = OFFICIAL[state.provider].base;
-  $("#cfgModel").value = OFFICIAL[state.provider].model;
-};
-$("#presetCustom").onclick = () => { $("#cfgBase").value = ""; $("#cfgBase").focus(); };
-$("#clearKey").onclick = async () => {
-  await post("/api/config", { provider: state.provider, clear_key: true });
-  state.hasKey[state.provider] = false;
-  state.models[state.provider] = [];
-  $("#cfgKey").placeholder = "粘贴你的 API Key";
-  renderPicker(); renderHeader();
-  toast("已清除 " + PROVIDER_LABEL[state.provider] + " 的 Key", "ok");
-};
-$("#pullModels").onclick = async () => {
-  const hint = $("#modelHint");
-  hint.textContent = "查询中…";
-  try{
-    const r = await post("/api/models", {
-      provider: state.provider,
-      base_url: $("#cfgBase").value.trim(),
-      api_key: $("#cfgKey").value.trim(),
-    });
-    if(!r.ok){
-      const msg = String(r.error || "未知错误");
-      hint.textContent = msg.indexOf("network") >= 0 ? "连不上这个地址，检查 base_url 是否写全 /v1" : "失败：" + msg;
-      return;
-    }
-    const ids = (r.models || []).map(m => m.id);
-    $("#modelList").innerHTML = ids.map(m => `<option value="${esc(m)}">`).join("");
-    hint.textContent = ids.length ? ("找到 " + ids.length + " 个：" + ids.slice(0, 3).join(" / ") + (ids.length > 3 ? " …" : "")) : "这个地址没返回任何模型";
-    if(ids.length === 1 && !$("#cfgModel").value.trim()) $("#cfgModel").value = ids[0];
-  }catch(e){ hint.textContent = "请求异常：" + e.message; }
-};
-$("#cfgSave").onclick = async () => {
-  const body = {
-    provider: state.provider,
-    base_url: $("#cfgBase").value.trim(),
-    model: $("#cfgModel").value.trim(),
-    api_key: $("#cfgKey").value.trim(),
-  };
-  const r = await post("/api/config", body);
-  if(r && r.providers){
-    const c = r.providers[state.provider];
-    state.base[state.provider] = c.base_url;
-    state.model[state.provider] = c.model;
-    state.hasKey[state.provider] = c.has_key;
-    if(r.prices){ state.prices = r.prices; state.pricesCustom = r.prices_custom || {}; }
-  }
-  $("#modal").classList.remove("on");
-  $("#cfgKey").value = "";
-  hideErr();
-  state.models[state.provider] = [];
-  await ensureModels(state.provider, true);
-  applyProviderUI(); renderPicker(); renderHeader(); renderQuality(); renderCountHint();
-  toast("已保存 " + PROVIDER_LABEL[state.provider] + " 的设置", "ok");
 };
 
 $("#btnFolder").onclick = () => post("/api/open-folder", {});

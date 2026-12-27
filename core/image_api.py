@@ -1,14 +1,24 @@
 """Minimal, dependency-free client for OpenAI-compatible image APIs.
 
-Two wire formats are supported, both with the standard library only:
+GPT Image 2.6 is the primary target; 2.5 / generic OpenAI-compatible gateways
+still work through the same entry points:
 
-  GPT Image / any OpenAI-compatible gateway
-    POST {base_url}/images/generations   -> text to image
-    POST {base_url}/images/edits         -> image editing (multipart)
+  POST {base_url}/images/generations   -> text to image
+  POST {base_url}/images/edits         -> image editing (multipart)
+  POST {base_url}/chat/completions     -> Gemini image models ("Nano Banana")
 
-  Gemini image models ("Nano Banana") over the OpenAI-compatible chat route
-    POST {base_url}/chat/completions     -> text + reference images in, image out
-    (the gateway answers with a markdown data-URL inside message.content)
+Facts verified against the APINebula gpt-image-2.6 gateway (2026-12-18):
+
+  * Every request carries a browser User-Agent; urllib's default UA is
+    rejected by Cloudflare with HTTP 403 / error code 1010.
+  * Only real parameters are sent: prompt, reference images, input_fidelity,
+    size (aspect ratio only), quality, background, response_format (transport).
+    moderation / user are only sent when a caller explicitly passes them.
+  * 2.6 family (gpt-image-2.6 / -flare / -sunburst) accepts quality low|high
+    and background transparent only; size is one of five presets and only
+    picks the aspect ratio (output is ~1.573 MP regardless). 2.5 and unknown
+    models stay permissive.
+  * response_format defaults to url: b64_json was measured >3x slower.
 
 Only the Python standard library is used, so this module runs unchanged under
 the official CPython, the Windows embeddable distribution, or the interpreter
@@ -26,16 +36,60 @@ import urllib.error
 import urllib.request
 import uuid
 
-DEFAULT_BASE = "https://api.openai.com/v1"
-DEFAULT_MODEL = "gpt-image-2.5-flare"
+DEFAULT_BASE = "https://api.apinebula.org/v1"
+DEFAULT_MODEL = "gpt-image-2.6"
 DEFAULT_NANO_BASE = "https://generativelanguage.googleapis.com/v1beta/openai"
 DEFAULT_NANO_MODEL = "gemini-3.1-flash-image"
+
+# Cloudflare blocks urllib's default UA (403, error code 1010).
+USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
 
 # ![image](data:image/jpeg;base64,...)  —— 网关把结果塞在 assistant 文本里
 _MD_IMG = re.compile(
     r"!\[[^\]]*\]\(\s*(data:image/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=\s]+|https?://[^)\s]+)\s*\)"
 )
 _DATA_IMG = re.compile(r"data:image/([a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=\s]+)")
+
+# ---------------------------------------------------------------- model rules
+# Families share one parameter surface. Add a new family here instead of
+# special-casing model names across the code base.
+FAMILY_26 = "gpt26"
+FAMILY_25 = "gpt25"
+FAMILY_ANY = "generic"
+
+SIZES_26 = ("auto", "1024x1024", "1920x1080", "1536x1024", "1024x1536")
+QUALITIES_26 = ("low", "high")
+BACKGROUNDS_26 = (None, "transparent")
+
+MODEL_SPECS = {
+    FAMILY_26: {
+        "label": "GPT Image 2.6",
+        "sizes": SIZES_26,
+        "qualities": QUALITIES_26,
+        "backgrounds": BACKGROUNDS_26,
+        "response_formats": ("url",),
+        "fidelities": ("low", "high"),
+    },
+    FAMILY_25: {
+        "label": "GPT Image 2.5",
+        "sizes": None,  # auto / 任意 宽x高
+        "qualities": ("low", "medium", "high", "auto", "xhigh", "max"),
+        "backgrounds": (None, "opaque", "transparent"),
+        "response_formats": ("url", "b64_json"),
+        "fidelities": ("low", "high"),
+    },
+    FAMILY_ANY: {
+        "label": "通用",
+        "sizes": None,
+        "qualities": ("low", "medium", "high", "auto"),
+        "backgrounds": (None, "opaque", "transparent"),
+        "response_formats": ("url", "b64_json"),
+        "fidelities": ("low", "high"),
+    },
+}
 
 
 class APIError(Exception):
@@ -47,6 +101,80 @@ class APIError(Exception):
         super().__init__("HTTP %s: %s" % (status, str(body)[:500]))
 
 
+def model_family(model):
+    """Map a model id to its parameter family."""
+    m = (model or "").strip().lower()
+    if m.startswith("gpt-image-2.6"):
+        return FAMILY_26
+    if m.startswith("gpt-image-2.5") or m == "gpt-image-2":
+        return FAMILY_25
+    return FAMILY_ANY
+
+
+def model_spec(model):
+    return MODEL_SPECS[model_family(model)]
+
+
+def _join(values):
+    return " / ".join("默认" if v is None else str(v) for v in values)
+
+
+def resolve_options(model, size=None, quality=None, background=None,
+                    response_format=None, input_fidelity=None):
+    """Validate and normalise options for this model family.
+
+    Unknown/missing values fall back to family defaults. For the 2.6 family
+    this is a strict whitelist: a value outside it raises ValueError instead
+    of being silently sent to the gateway. response_format is transport-level
+    and is forced to "url" on 2.6. input_fidelity is only included in the
+    returned dict when the caller passes it (edit requests).
+    """
+    name = model or DEFAULT_MODEL
+    spec = model_spec(name)
+    fam = model_family(name)
+    out = {}
+
+    s = (str(size).strip() if size is not None else "") or "auto"
+    if s != "auto" and not re.match(r"^\d{2,5}x\d{2,5}$", s):
+        raise ValueError("%s：size 只能是 auto 或 宽x高，收到 %r" % (name, size))
+    if spec["sizes"] is not None and s not in spec["sizes"]:
+        raise ValueError("%s 只支持 size = %s，收到 %s" % (name, _join(spec["sizes"]), s))
+    out["size"] = s
+
+    q = (str(quality).strip() if quality is not None else "") or "high"
+    if q not in spec["qualities"]:
+        raise ValueError("%s 只支持 quality = %s，收到 %s" % (name, _join(spec["qualities"]), q))
+    out["quality"] = q
+
+    bg = background
+    if isinstance(bg, str):
+        bg = bg.strip() or None
+    if bg == "auto":
+        bg = None
+    if bg not in spec["backgrounds"]:
+        raise ValueError("%s 只支持 background = %s，收到 %s"
+                         % (name, _join(spec["backgrounds"]), bg))
+    out["background"] = bg
+
+    rf = (str(response_format).strip() if response_format is not None else "") or "url"
+    if rf not in spec["response_formats"]:
+        if fam == FAMILY_26:
+            rf = "url"
+        else:
+            raise ValueError("%s 只支持 response_format = %s，收到 %s"
+                             % (name, _join(spec["response_formats"]), rf))
+    out["response_format"] = rf
+
+    if input_fidelity is not None:
+        fid = str(input_fidelity).strip() or "high"
+        if fid not in spec["fidelities"]:
+            raise ValueError("%s 只支持 input_fidelity = %s，收到 %s"
+                             % (name, _join(spec["fidelities"]), fid))
+        out["input_fidelity"] = fid
+
+    return out
+
+
 def _opener():
     ctx = ssl.create_default_context()
     # Honours HTTP(S)_PROXY from the environment when present.
@@ -54,6 +182,8 @@ def _opener():
 
 
 def _post(url, data, headers, timeout):
+    headers = dict(headers or {})
+    headers.setdefault("User-Agent", USER_AGENT)
     req = urllib.request.Request(url, data=data, headers=headers, method="POST")
     try:
         with _opener().open(req, timeout=timeout) as resp:
@@ -94,15 +224,11 @@ def _multipart(fields, files):
 
 
 def _download(url, timeout=120, retries=2):
-    """Fetch the image from the temporary CDN link.
-
-    Some gateways reject requests without a browser-ish User-Agent, and slow
-    links occasionally drop mid-transfer, so retry a couple of times.
-    """
+    """Fetch the image from the temporary CDN link (browser UA + retries)."""
     last = None
     for attempt in range(retries + 1):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
             with _opener().open(req, timeout=timeout) as resp:
                 return resp.read()
         except Exception as e:  # noqa: BLE001
@@ -140,15 +266,22 @@ def list_models(base_url=DEFAULT_BASE, api_key="", timeout=30):
     url = (base_url or DEFAULT_BASE).rstrip("/") + "/models"
     req = urllib.request.Request(url, headers={
         "Authorization": "Bearer " + api_key,
-        "User-Agent": "gpt-image-studio",
+        "User-Agent": USER_AGENT,
     })
     try:
         with _opener().open(req, timeout=timeout) as resp:
             data = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        raise APIError(e.code, e.read().decode("utf-8", "replace")[:300]) from None
+        raw = e.read().decode("utf-8", "replace")
+        try:
+            body = json.loads(raw)
+        except Exception:
+            body = raw[:300]
+        raise APIError(e.code, body) from None
     except urllib.error.URLError as e:
         raise APIError(0, "network error: %s" % (e.reason,)) from None
+    except json.JSONDecodeError as e:
+        raise APIError(0, "response is not JSON: %s" % e) from None
     items = data.get("data") if isinstance(data, dict) else data
     ids = []
     for it in items or []:
@@ -158,24 +291,26 @@ def list_models(base_url=DEFAULT_BASE, api_key="", timeout=30):
     return ids
 
 
-def _fields(model, size, quality, background, response_format, moderation, user):
+def _fields(model, opts):
     return {
         "model": model or DEFAULT_MODEL,
-        "size": size,
-        "quality": quality,
-        "background": background,
-        "response_format": response_format or "b64_json",
-        "moderation": moderation,
-        "user": user,
+        "size": opts["size"],
+        "quality": opts["quality"],
+        "background": opts["background"],
+        "response_format": opts["response_format"],
     }
 
 
 def generate(prompt, api_key, base_url=DEFAULT_BASE, model=DEFAULT_MODEL, size="auto",
-             quality="high", background=None, response_format="b64_json",
+             quality="high", background=None, response_format="url",
              moderation=None, user=None, timeout=300):
     """Text to image. Returns dict with image / ext / usage / elapsed / raw."""
     started = time.time()
-    body = _fields(model, size, quality, background, response_format, moderation, user)
+    body = _fields(model, resolve_options(model, size, quality, background, response_format))
+    if moderation is not None:
+        body["moderation"] = moderation
+    if user is not None:
+        body["user"] = user
     body["prompt"] = prompt
     data = json.dumps(body, ensure_ascii=False).encode("utf-8")
     resp = _post(
@@ -196,7 +331,7 @@ def generate(prompt, api_key, base_url=DEFAULT_BASE, model=DEFAULT_MODEL, size="
 
 def edit(prompt, images, api_key, base_url=DEFAULT_BASE, model=DEFAULT_MODEL, size="auto",
          quality="high", background=None, input_fidelity="high",
-         response_format="b64_json", moderation=None, user=None, timeout=300):
+         response_format="url", moderation=None, user=None, timeout=300):
     """Image editing with one or more reference images.
 
     images: [(filename, bytes), ...] — order matters, the first one is the subject.
@@ -204,9 +339,14 @@ def edit(prompt, images, api_key, base_url=DEFAULT_BASE, model=DEFAULT_MODEL, si
     if not images:
         raise ValueError("editing requires at least one reference image")
     started = time.time()
-    fields = _fields(model, size, quality, background, response_format, moderation, user)
+    opts = resolve_options(model, size, quality, background, response_format, input_fidelity)
+    fields = {"model": model or DEFAULT_MODEL}
+    fields.update(opts)
+    if moderation is not None:
+        fields["moderation"] = moderation
+    if user is not None:
+        fields["user"] = user
     fields["prompt"] = prompt
-    fields["input_fidelity"] = input_fidelity
     files = []
     for i, (filename, blob) in enumerate(images):
         mime = mimetypes.guess_type(filename or ("ref%d.png" % i))[0] or "image/png"

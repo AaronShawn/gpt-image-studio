@@ -58,28 +58,39 @@ README = """{title}
 【三步上手】
 1. 双击 launch.bat，会弹出一个命令行窗口，用的时候别关它
 2. 浏览器自动打开工作台；没自动开就手动访问窗口里显示的地址
-3. 首次运行会弹出设置面板，填三样东西：
-     接口地址  https://api.openai.com/v1        （或你的中转地址）
-     模型名    gpt-image-2.5-flare              （按服务商文档填）
-     API Key   你的密钥
+3. 点右上角「设置」，会看到三个预置配置档：
+     「2.6 标准」    模型 gpt-image-2.6（适配版标准入口）
+     「2.6 真实版」  模型 gpt-image-2.6-flare / gpt-image-2.6-sunburst（真实版两个型号）
+     「Nano Banana」 Gemini 图像模型
+   给哪个配置档用就填它的接口地址（默认 https://api.apinebula.org/v1）和 API Key，
+   点「拉取该 Key 的模型列表」会自动把该网关可用的模型写进这个配置档。
    保存后就能生图：写提示词，Ctrl+Enter。
 
-【两套接口】
-- 左上角「GPT Image / Nano Banana」切换，两套的地址、Key、模型分开保存
-- GPT Image：OpenAI 的 Images 接口，文生图 + 参考图编辑
-- Nano Banana：Gemini 图像模型，走 chat/completions，参考图可选，画幅写在提示词里
+【多把 Key / 配置档】
+- 每把 Key 是一个「配置档」：名称 + 地址 + Key + 可用模型
+- 选模型时按模型名自动用声明它的那个配置档的 Key，顶栏 Key 标签显示当前用的是哪一把
+- 一把 Key 跑 gpt-image-2.6、另一把 Key 跑 gpt-image-2.6-flare / sunburst，互不干扰
+- 每把 Key 能访问的模型由网关分组决定；拉取模型列表会把结果存进对应配置档
+- 同一接口至少保留一个配置档；左上角「GPT Image / Nano Banana」切换两套接口
+
+【2.6 参数（严格白名单）】
+- 尺寸 size：auto / 1024x1024 / 1920x1080 / 1536x1024 / 1024x1536（只决定比例）
+- 质量 quality：low / high
+- 背景 background：不传 或 transparent
+- 返回格式固定 url；编辑保真度 input_fidelity：low / high
+- 2.5 / gpt-image-2 等旧模型仍兼容（quality 支持 medium / xhigh / max，size 可自定义）
 - 详细的模型差异与参数说明见 app\\docs\\models.md
 
 【说明】
 - 整个文件夹可以随意移动、拷到 U 盘、换电脑用，目标机不需要装 Python
-- 模型下拉会列出网关实际提供的模型，有价格的会显示 ¥x.xx/次
+- 模型下拉是当前接口所有配置档模型的并集，有价格的会显示 ¥x.xx/次
 - 图片拖进窗口任意位置即可当参考图，文生图模式下会自动切到「参考图编辑」
 - 画布右边是最近 10 张，点一下来回对比；底部历史（最近 60 张）默认折叠
 - 「一次出几张」默认最多 3 张；勾上左下「允许 5 张并发」才放开到 5 张（即时生效）
 - 生成期间可以继续改参数提交，新任务进队列，不会打断前面的
 - 提交按钮会变成「提交中…」再变成「✓ 已提交」；误点两次也只会算一单
-- 图片存在 app\\outputs\\，同名 .json 记录了提示词和参数
-- 密钥只写在 app\\config.json，仅本机服务端读取
+- 图片存在 app\\outputs\\，同名 .json 记录了提示词、配置档和参数
+- 密钥只写在 app\\config.json，仅本机服务端读取，页面只显示打码值
 - 端口被占用会自动顺延，看窗口里打印的地址即可
 
 【目录】
